@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>POS Cloud – v3 (Cloud Settings + Roles + Reports)</title>
+<style>
+  body { font-family: Arial, sans-serif; background:#0b1220; color:#e8f0ff; margin:0; padding:20px; }
+  header { background:#111a2e; padding:10px; border-radius:6px; }
+  .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); align-items:center; justify-content:center; }
+  .modal.open { display:flex; }
+  .dialog { background:#111a2e; padding:20px; border-radius:8px; max-width:600px; width:100%; }
+  textarea { width:100%; min-height:120px; background:#091226; color:#e8f0ff; border:1px solid #20304f; border-radius:6px; padding:8px; }
+  button { margin-top:10px; padding:8px 12px; border:0; border-radius:6px; cursor:pointer; }
+</style>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+</head>
+<body>
+<header>
+  <h1>POS Cloud – Online Shop</h1>
+  <p>Cloud: <b id="cloudState">signed-out</b></p>
+  <button id="openSettings">Open Settings</button>
+</header>
+
+<div class="modal" id="settingsModal">
+  <div class="dialog">
+    <h3>Settings (Admin only)</h3>
+    <label>Delivery Companies (one per line)</label>
+    <textarea id="setCompanies"></textarea>
+    <label>Staff IDs (one per line)</label>
+    <textarea id="setStaffIds"></textarea>
+    <div style="text-align:right;">
+      <button id="btnCloseSettings">Close</button>
+      <button id="btnSaveSettings">Save to Cloud</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const firebaseConfig={
+  apiKey:"AIzaSyAW0VAorCd6OHrBR2qqpdZwI92mdIRbtZI",
+  authDomain:"pos-v1-a03b9.firebaseapp.com",
+  projectId:"pos-v1-a03b9",
+  storageBucket:"pos-v1-a03b9.firebasestorage.app",
+  messagingSenderId:"301333181261",
+  appId:"1:301333181261:web:f739e2adc4273edf2bbd04",
+  measurementId:"G-4QGK267QBR"
+};
+firebase.initializeApp(firebaseConfig);
+const db=firebase.firestore();
+const auth=firebase.auth();
+
+const settings={deliveryCompanies:[],staffIds:[]};
+
+async function loadSettingsCloud(){
+  try{
+    const snap=await db.collection('settings').doc('global').get();
+    if(snap.exists){
+      Object.assign(settings,snap.data());
+      document.querySelector('#setCompanies').value=settings.deliveryCompanies.join('\n');
+      document.querySelector('#setStaffIds').value=settings.staffIds.join('\n');
+    }
+  }catch(e){console.error("Settings load fail",e);}
+}
+
+async function saveSettingsCloud(){
+  if(!window.__isAdmin){alert("Admin only");return;}
+  try{
+    await db.collection('settings').doc('global').set(settings);
+    alert("Settings saved to Cloud!");
+  }catch(e){alert("Save failed:"+e.message);}
+}
+
+document.querySelector('#btnSaveSettings').onclick=()=>{
+  settings.deliveryCompanies=document.querySelector('#setCompanies').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  settings.staffIds=document.querySelector('#setStaffIds').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  saveSettingsCloud();
+};
+document.querySelector('#btnCloseSettings').onclick=()=>document.querySelector('#settingsModal').classList.remove('open');
+document.querySelector('#openSettings').onclick=()=>{
+  if(!window.__isAdmin){alert("Admin only");return;}
+  document.querySelector('#settingsModal').classList.add('open');
+};
+
+async function resolveRole(uid){
+  try{
+    const snap=await db.collection('roles').doc(uid).get();
+    const role=(snap.exists && snap.data().role)||'staff';
+    window.__isAdmin=(role==='admin');
+    console.log("Role:",role);
+    loadSettingsCloud();
+  }catch(e){console.error("role fetch fail",e);}
+}
+
+auth.onAuthStateChanged(u=>{
+  if(u){
+    document.querySelector('#cloudState').textContent="online ("+u.email+")";
+    resolveRole(u.uid);
+  }else{
+    document.querySelector('#cloudState').textContent="signed-out";
+  }
+});
+</script>
+</body>
+</html>
